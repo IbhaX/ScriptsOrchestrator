@@ -1,0 +1,12 @@
+# Testing framework.
+pytest
+# Async support for pytest.
+pytest-asyncio
+# Coverage reporting.
+pytest-cov
+# Mocking utilities.
+pytest-mock
+# Mock for HTTPX (async HTTP client).
+httpx-mock
+# Factory for test data generation.
+factory-boy

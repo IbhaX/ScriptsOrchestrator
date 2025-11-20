@@ -1,0 +1,54 @@
+# Multi-stage build for production optimization
+FROM python:3.11-slim as builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir --user -r requirements.txt
+
+# Production stage
+FROM python:3.11-slim as production
+
+# Create non-root user for security
+RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+WORKDIR /app
+
+# Install runtime dependencies including Docker CLI
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    docker.io \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Copy Python packages from builder stage
+COPY --from=builder /root/.local /home/appuser/.local
+
+# Copy application source code
+COPY --chown=appuser:appuser . .
+
+# Prepare runner directory and script used inside script containers
+RUN mkdir -p /runner && chown appuser:appuser /runner
+COPY --chown=appuser:appuser app/services/docker_exec.py /runner/start.sh
+RUN chmod +x /runner/start.sh
+
+# Create logs directory
+RUN mkdir -p /app/logs && chown appuser:appuser /app/logs
+
+# Set PATH to include user packages
+ENV PATH=/home/appuser/.local/bin:$PATH
+
+# Switch to non-root user
+USER appuser
+
+# Health check for Celery worker
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD celery -A app.workers.celery_app inspect ping || exit 1
+
+# Start Celery worker with optimized settings
+CMD ["python", "app/workers/start_worker.py"]

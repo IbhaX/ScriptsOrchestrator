@@ -1,0 +1,40 @@
+# Core web framework.
+fastapi
+# ASGI server with performance extras.
+uvicorn[standard]
+# SQL ORM and database toolkit.
+sqlalchemy
+# Database migration tool.
+alembic
+# PostgreSQL driver.
+psycopg2-binary
+# Pydantic settings management.
+pydantic-settings
+# Password hashing with bcrypt.
+passlib[bcrypt]
+# JWT handling (cryptography extras).
+python-jose[cryptography]
+# Form data parsing.
+python-multipart
+# Distributed task queue with Redis broker.
+celery[redis]
+# Redis client.
+redis
+# Docker SDK for Python.
+docker
+# Cron schedule parsing.
+croniter
+# Async HTTP client (for Loki).
+httpx
+# Encryption for secrets.
+cryptography
+# Structured JSON logging for production.
+python-json-logger
+# Rate limiting support.
+slowapi
+# Advanced security middleware.
+python-multipart
+# Celery monitoring and management.
+flower
+# Performance monitoring and profiling.
+py-spy

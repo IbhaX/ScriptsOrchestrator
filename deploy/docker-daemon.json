@@ -1,0 +1,24 @@
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  },
+  "labels": [
+    "com.docker.compose.project=script-scheduler"
+  ],
+  "debug": false,
+  "experimental": false,
+  "metrics-addr": "127.0.0.1:9323",
+  "exec-opts": [
+    "native.cgroupdriver=systemd"
+  ],
+  "storage-driver": "overlay2",
+  "default-ulimits": {
+    "nofile": {
+      "Name": "nofile",
+      "Hard": 64000,
+      "Soft": 64000
+    }
+  }
+}

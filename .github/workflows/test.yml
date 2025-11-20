@@ -1,0 +1,77 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov httpx-mock
+      - name: Run migrations
+        env:
+          DATABASE_URL: postgresql://postgres:test@localhost:5432/test
+        run: |
+          alembic upgrade head
+      - name: Run unit tests
+        env:
+          DATABASE_URL: postgresql://postgres:test@localhost:5432/test
+          SECRET_KEY: test-secret
+          ENCRYPTION_KEY: test-encryption-key
+        run: |
+          pytest -m "unit" --cov=app --cov-report=xml
+      - name: Run integration tests
+        env:
+          DATABASE_URL: postgresql://postgres:test@localhost:5432/test
+          SECRET_KEY: test-secret
+          ENCRYPTION_KEY: test-encryption-key
+        run: |
+          pytest -m "integration" --cov=app --cov-report=xml
+      - name: Run load tests
+        env:
+          DATABASE_URL: postgresql://postgres:test@localhost:5432/test
+          SECRET_KEY: test-secret
+          ENCRYPTION_KEY: test-encryption-key
+        run: |
+          pytest -m "load" --maxfail=1
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella

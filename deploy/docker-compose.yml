@@ -1,0 +1,285 @@
+# Distributed Script Orchestration Platform
+# Production-ready Docker Compose configuration with security and monitoring optimizations.
+# Includes API, workers, scheduler, databases, and Loki for log aggregation.
+version: "3.9"
+
+services:
+  # FastAPI web server providing REST APIs and WebSocket endpoints.
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+      target: production
+    env_file:
+      - deploy/env.example
+    depends_on:
+      - db
+      - redis
+      - loki
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Celery worker that executes scripts in ephemeral Docker containers.
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+      target: production
+    env_file:
+      - deploy/env.example
+    depends_on:
+      - db
+      - redis
+      - loki
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # Allow worker to launch containers.
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app", "inspect", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '1.0'
+          memory: 1G
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Celery Beat scheduler for cron-based script triggers.
+  beat:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.beat
+      target: production
+    env_file:
+      - deploy/env.example
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app", "inspect", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Fluent Bit for comprehensive log collection
+  fluent-bit:
+    image: fluent/fluent-bit:2.2
+    container_name: script-scheduler-fluent-bit
+    privileged: true
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log:/var/log:ro
+      - ./deploy/fluent-bit/etc:/fluent-bit/etc:ro
+    environment:
+      - HOSTNAME=${HOSTNAME:-localhost}
+      - ENVIRONMENT=${APP_ENV:-production}
+    ports:
+      - "2020:2020"
+    depends_on:
+      - loki
+    networks:
+      - script-scheduler-network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:2020/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    labels:
+      - "com.docker.compose.project=script-scheduler"
+      - "component=logging"
+      - "service=fluent-bit"
+
+  # Redis used as message broker and caching layer.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: redis-server --appendonly yes
+
+  # PostgreSQL primary database for scripts, runs, users, and audit logs.
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: scripts
+      POSTGRES_USER: scripts_user
+      POSTGRES_PASSWORD: scripts_pass
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scripts_user -d scripts"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Loki log aggregation service for centralized script execution logs.
+  loki:
+    image: grafana/loki:2.9.0
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "3100:3100"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3100/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # PostgreSQL backend for Loki (optional but recommended for persistence).
+  loki-db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: loki
+      POSTGRES_USER: loki_user
+      POSTGRES_PASSWORD: loki_pass
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - loki_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loki_user -d loki"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  db_data:      # Persist primary database.
+    driver: local
+  loki_data:    # Persist Loki logs.
+    driver: local
+  loki_db_data: # Persist Loki index data.
+    driver: local
