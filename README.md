@@ -26,8 +26,8 @@ Production-ready Distributed Script Orchestration, Execution, and Centralized Lo
 
 ```bash
 # Clone and cd into repo
-git clone <repo>
-cd script-scheduler
+git clone https://github.com/IbhaX/ScriptsOrchestrator.git
+cd ScriptsOrchestrator
 
 # Copy env file and edit secrets
 cp deploy/env.example .env
