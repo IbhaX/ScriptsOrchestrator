@@ -5,22 +5,19 @@ This document describes the complete logging architecture that captures ALL logs
 ## Architecture Overview
 
 ```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Application   │    │   Docker        │    │   Fluent Bit    │    │      Loki       │
-│   (FastAPI,     │    │   Containers    │    │   Collector     │    │   Aggregator    │
-│    Celery)      │───▶│   (Script       │───▶│   (Sidecar)     │───▶│   (Storage)     │
-│                 │    │    Execution)   │    │                 │    │                 │
-└─────────────────┘    └─────────────────┘    └─────────────────┘    └─────────────────┘
-        │                       │                       │                       │
-        │                       │                       │                       │
-        ▼                       ▼                       ▼                       ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│ Structured Logs │    │ Container Logs  │    │ Parsed &        │    │ Centralized     │
-│ (JSON Format)   │    │ (stdout/stderr) │    │ Enriched Logs   │    │ Log Storage     │
-│                 │    │                 │    │                 │    │                 │
-└─────────────────┘    └─────────────────┘    └─────────────────┘    └─────────────────┘
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Application   │    │   Docker        │    │      Loki       │
+│   (FastAPI,     │    │   Containers    │    │   Aggregator    │
+│    Celery)      │──▶│   (Script        │──▶│   (Storage)     │
+│                 │    │    Execution)   │    │                 │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+        │                       │                       │
+        ▼                       ▼                       ▼
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│ Structured Logs │    │ Container Logs  │    │ Centralized     │
+│ (JSON Format)   │    │ (stdout/stderr) │    │ Log Storage     │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
-
 ## Components
 
 ### 1. Application Logging (Python)

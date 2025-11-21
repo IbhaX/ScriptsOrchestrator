@@ -8,6 +8,18 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from app.db.base import Base
 import uuid
+from enum import Enum
+
+
+class FailureCause(str, Enum):
+    """Enum for script execution failure causes."""
+    script_error = "script_error"
+    timeout = "timeout"
+    docker_error = "docker_error"
+    repo_error = "repo_error"
+    resource_limit = "resource_limit"
+    security_violation = "security_violation"
+    unknown = "unknown"
 
 
 class ScriptRun(Base):
@@ -74,5 +86,5 @@ class ScriptRun(Base):
         CheckConstraint("status IN ('queued','running','succeeded','failed','canceled','timeout')", name="ck_script_runs_status"),
         CheckConstraint("retry_count >= 0", name="ck_script_runs_retry_count_nonneg"),
         CheckConstraint("max_retries >= 0", name="ck_script_runs_max_retries_nonneg"),
-        CheckConstraint("failure_cause IS NULL OR failure_cause IN ('repo_error','docker_error','timeout','script_error','canceled','unknown')", name="ck_script_runs_failure_cause"),
+        CheckConstraint("failure_cause IS NULL OR failure_cause IN ('repo_error','docker_error','timeout','script_error','canceled','unknown','resource_limit','security_violation')", name="ck_script_runs_failure_cause"),
     )
