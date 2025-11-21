@@ -1,0 +1,127 @@
+# Simplified Docker Compose configuration without Loki and fluent-bit
+# For basic script execution without advanced log aggregation
+version: "3.9"
+
+services:
+  # FastAPI web server providing REST APIs
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+      target: production
+    env_file:
+      - deploy/env.example
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Celery worker that executes scripts in Docker containers
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+      target: production
+    env_file:
+      - deploy/env.example
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # Allow worker to launch containers
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app", "inspect", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Celery Beat scheduler for cron-based script triggers
+  beat:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.beat
+      target: production
+    env_file:
+      - deploy/env.example
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app", "inspect", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Redis used as message broker and caching layer
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: redis-server --appendonly yes
+
+  # PostgreSQL database for scripts, runs, users, and audit logs
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: scripts
+      POSTGRES_USER: scripts_user
+      POSTGRES_PASSWORD: scripts_pass
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scripts_user -d scripts"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  db_data:      # Persist database
+    driver: local

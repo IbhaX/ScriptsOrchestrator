@@ -105,49 +105,6 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Fluent Bit for comprehensive log collection
-  fluent-bit:
-    image: fluent/fluent-bit:2.2
-    container_name: script-scheduler-fluent-bit
-    privileged: true
-    volumes:
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - /var/log:/var/log:ro
-      - ./deploy/fluent-bit/etc:/fluent-bit/etc:ro
-    environment:
-      - HOSTNAME=${HOSTNAME:-localhost}
-      - ENVIRONMENT=${APP_ENV:-production}
-    ports:
-      - "2020:2020"
-    depends_on:
-      - loki
-    networks:
-      - script-scheduler-network
-    restart: unless-stopped
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    deploy:
-      resources:
-        limits:
-          cpus: '0.2'
-          memory: 256M
-        reservations:
-          cpus: '0.1'
-          memory: 128M
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:2020/api/v1/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    labels:
-      - "com.docker.compose.project=script-scheduler"
-      - "component=logging"
-      - "service=fluent-bit"
-
   # Redis used as message broker and caching layer.
   redis:
     image: redis:7-alpine
@@ -268,13 +225,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  default:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
 
 volumes:
   db_data:      # Persist primary database.
